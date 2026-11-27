@@ -4,20 +4,22 @@
 
 > Meshtastic leaks who's talking. We built a mesh protocol that doesn't, and an AI watchtower that catches and blocks attackers inside the network.
 
-Built for **Patriot HackFest 2026**: *bypass surveillance, build survival tools, design tomorrow's underground tech.*
+Built for **Patriot HackFest Fall 2026**, track **"Life underground"**, problem **#7**: *the Directorate controls the network and can shut it down whenever it wants. How would people organize, share information or call for help without it?*
 
-> 🚧 **Status:** In development (hackathon week). Sections marked _TBD_ get filled in as features land.
+> **Status:** Submitted. Demo video: [`docs/results/videos/final/GhostMesh_FULL.mp4`](docs/results/videos/final/GhostMesh_FULL.mp4).
 
 ---
 
 ## The problem
 
-When the internet is shut down or watched, cell towers and routers are choke points: they can be switched off, and they log who talks to whom. Existing off-grid meshes like Meshtastic keep working without towers, but they send a cleartext routing header that still reveals who is talking.
+In 2087 the surface is unlivable, and two billion people live in the Hollow, cities carved into old mines and subway tunnels. The Directorate controls the air, movement between levels and the network, and it can cut the network off whenever it wants. Every tower and router it runs is a choke point: it can be switched off, and it logs who talks to whom.
+
+Off-grid meshes like Meshtastic keep working without towers, but their cleartext routing headers still show who is talking to whom, which is exactly what a watching Directorate needs. GhostMesh is the resistance's answer to problem #7: a network the Directorate can't switch off, can't read, and can't map, that also notices and ejects intruders. Because it carries any short message, it also helps with blackout warnings (#1), finding family across levels (#8) and sharing outbreak data the official numbers hide (#9).
 
 ## What GhostMesh does
 
 - **Multi-hop messaging with no infrastructure.** Cheap ESP32-S3 boards relay end-to-end encrypted text over ESP-NOW. If A can't reach C, B forwards it.
-- **Self-healing routing.** Nodes learn routes from traffic and HELLO beacons. Unplug a relay and traffic reroutes through another node within seconds.
+- **Self-healing by design.** Managed flooding sends every message over every path, so there are no routes to repair: unplug a relay and the next message goes around it (measured on hardware: median 0.97 s, 0 messages lost).
 - **Metadata privacy.** The destination never appears in cleartext, sender pseudonyms and Wi-Fi MACs rotate every epoch, and every frame is a fixed 240 bytes.
 - **Replay and outsider protection.** A network-key link tag drops outsider frames at the first hop; sequence numbers and timestamps inside the ciphertext stop replays.
 - **AI intrusion prevention.** A watchtower node streams traffic metadata to an ML-based IPS that detects spoofing, flooding, replay, and routing abuse, then broadcasts a signed BLOCK so the mesh ejects the attacker.
@@ -31,14 +33,14 @@ When the internet is shut down or watched, cell towers and routers are choke poi
    │  A  │────│  B  │─────│  C  │       ← mesh nodes (ESP32-S3, ESP-NOW)
    └──┬──┘    └─────┘     └──┬──┘
       │       ┌─────┐        │
-      └───────│  D  │────────┘           ← backup relay (reroute path)
+      └───────│  D  │────────┘           ← relay (B and D both relay every message)
               └─────┘
    ┌──────────────┐  serial   ┌─────────────────────────────┐
    │  Watchtower  │──────────▶│ Laptop: IPS (features → ML) │
    │ (listens all)│◀──────────│ → signed BLOCK broadcast    │
    └──────────────┘           └─────────────────────────────┘
    ┌──────────────┐
-   │   Attacker   │  ← red-team node: flood / replay / spoof / routing abuse
+   │   Attacker   │  ← red-team board (X); attacks run from a laptop: flood / replay / spoof / routing abuse
    └──────────────┘
 ```
 
@@ -47,35 +49,39 @@ All boards run the same firmware; the role (`NODE`, `WATCHTOWER`, `ATTACKER`) is
 | Layer | Tech |
 |---|---|
 | Radio | ESP-NOW (connectionless Wi-Fi frames, 250-byte max payload) |
-| Firmware | C/C++ on ESP32-S3, FreeRTOS tasks _(Arduino-ESP32 vs. ESP-IDF: TBD)_ |
-| Crypto | X25519 + XChaCha20-Poly1305, Ed25519-signed BLOCKs _(Monocypher or libsodium: TBD)_ |
+| Firmware | C/C++ on ESP32-S3, FreeRTOS tasks (Arduino-ESP32 via PlatformIO; W and X on ESP32-WROOM-32E) |
+| Crypto | X25519 + XChaCha20-Poly1305, Ed25519-signed BLOCKs (Monocypher 4.0.2) |
 | Routing | Managed flooding |
 | Simulation | Python discrete-event sim running the real `routing.c` (via `ctypes`), 20–50 nodes |
 | IPS | Python: Isolation Forest + Random Forest, rule-based baseline, Streamlit dashboard |
 | Analysis | `.pcap` export + Wireshark Lua dissector |
 
-Full protocol spec (frame format, forwarding rules, serial schema): **[PROTOCOL.md](PROTOCOL.md)** _(TBD)_
+Full protocol spec (frame format, forwarding rules, serial schema): **[PROTOCOL.md](PROTOCOL.md)**
 
 ## Repository layout
 
 ```
-ghostmesh/
+GhostMesh/
 ├── README.md
-├── PROTOCOL.md
-├── firmware/            # Node firmware: radio, frame codec, routing, crypto, roles
-│   ├── src/
-│   └── config/          # Per-board role and keys
-├── sim/                 # Network simulator, experiments, plots
-├── security/            # Keygen, pcap converter, Wireshark dissector, attacks, threat model
-├── ips/                 # Ingest, features, models, dashboard, datasets
-├── tools/
-│   └── chat_client.py   # Laptop chat over serial
-└── docs/                # Diagrams, results, slides, video link
+├── PROTOCOL.md            # Protocol spec: frame format, forwarding, reliability, security
+├── LICENSE
+├── firmware/              # Board firmware (PlatformIO, one build per board: A–D, W, X)
+│   ├── src/               # Node, watchtower and attacker code: radio, routing, crypto
+│   ├── lib/monocypher/    # Crypto library (unmodified upstream)
+│   ├── test/              # Laptop tests: routing, crypto, ratchet, node
+│   └── config/            # roster.json (public keys and IDs); per-board keys go in keys/ (gitignored)
+├── sim/                   # Network simulator, experiments, plots, Manim video scripts
+├── security/              # Keygen, pcap converter, Wireshark dissector, attacks, threat model
+├── ips/                   # Ingest, features, models, dashboard, datasets
+├── tools/                 # Chat client, hop viewer, recording and RSSI tools
+├── recordings/            # IPS demo video and dashboard screenshots
+├── docs/                  # Decision log, diagrams, filming notes, results, screenshots, videos
+└── .claude/               # Claude Code settings and hook
 ```
 
 ## Getting started
 
-> _TBD: filled in once the toolchain is locked on Monday._
+> 4× ESP32-S3 Super Mini (A–D), 2× ESP32-WROOM-32E (W, X), USB-C data cables, PlatformIO. Details: [firmware/README.md](firmware/README.md).
 
 ### Hardware
 
@@ -89,26 +95,34 @@ ghostmesh/
 ### Flash the firmware
 
 ```bash
-# TBD
+python3 security/keygen.py --nodes A,B,C,D,W,X      # once: per-board keys (gitignored)
+cd firmware
+pio run -e A -t upload --upload-port COM8          # same for B, C, D
+pio run -e W -t upload --upload-port COM13         # watchtower (ESP32-WROOM-32E)
+# details: firmware/README.md
 ```
 
 ### Run the chat client
 
 ```bash
 pip install -r requirements.txt
-python tools/chat_client.py --port /dev/ttyUSB0   # TBD
+python tools/chat_client.py --port /dev/ttyUSB0   # one per board (A and C)
 ```
 
 ### Run the IPS dashboard
 
 ```bash
-# TBD
+cd ips && pip install -r requirements-lock.txt
+streamlit run dashboard.py                         # http://localhost:8501
+python3 live.py --port <watchtower serial port>     # feed it live from W
+# details: ips/README.md
 ```
 
 ### Run the simulator
 
 ```bash
-# TBD
+python3 sim/run.py scaling      # experiments: see python3 sim/config.py
+python3 sim/analyze.py scaling  # table + plots in sim/out/figures/
 ```
 
 ## Results
@@ -137,9 +151,17 @@ python tools/chat_client.py --port /dev/ttyUSB0   # TBD
 
 ![IPS dashboard: mesh map, rule vs. AI scores, and an explained block](recordings/ips_recording/screenshots/03_mesh_map_and_rule_vs_ai.png)
 
-**Hardware: relay node D, untethered.** An ESP32-S3 Super Mini with its SSD1306 OLED, running on a power bank. The OLED shows its live state: `D node SYNC` (clock synced from W, epoch 36186), its current pseudonym, how many boards it hears and their signal strength, rx/tx/KEYS counters, duplicates dropped, RSSI-gate and allowlist drops, the last message in and out, and the send queue (`q0 ok0 x0`).
+**Security map: keys, flows and protections.** Which keys each testbed board holds, what crosses each link, and how confidentiality, integrity and availability are kept. The interactive version, with a second view that marks the weak points, is [docs/diagrams/security-map.html](docs/diagrams/security-map.html).
 
-![Node D on a breadboard: ESP32-S3 Super Mini with its SSD1306 OLED, on a power bank](docs/images/oled-node-d.jpg)
+![Security map: keys, flows and protections on the testbed](docs/results/screenshots/security_map_keys_and_protections.png)
+
+**Anatomy of a 240-byte frame.** What every byte does, which part a sniffer can read, and what Meshtastic's 16-byte cleartext header leaks by comparison. Source: [docs/diagrams/packet-anatomy.svg](docs/diagrams/packet-anatomy.svg).
+
+![Anatomy of a GhostMesh frame, compared with Meshtastic's header](docs/results/screenshots/packet_anatomy.png)
+
+**Replay attack, dropped at the first hop.** A frame from the replay clip: X re-sends a real frame from A, and B drops it because its epoch is 4 minutes old, even though the link tag is valid.
+
+![Replay clip: B drops a 4-minute-old replayed frame](docs/results/screenshots/replay_dropped_at_first_hop.png)
 
 _Add the rest of the wanted screenshots here._
 
@@ -172,4 +194,4 @@ _Add the rest of the wanted screenshots here._
 
 ## License
 
-_TBD (MIT suggested)._
+MIT. See [LICENSE](LICENSE). Bundled Monocypher keeps its own license ([firmware/lib/monocypher](firmware/lib/monocypher)).
