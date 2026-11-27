@@ -5,10 +5,10 @@ Taken from a live run on Nov 20, 2026: real boards A–D through the watchtower,
 | File | What it shows |
 |---|---|
 | `screenshots/01_overview_normal_traffic.png` | Normal mesh traffic before any attack: 4 transmitters, 0 attacks stopped |
-| `screenshots/02_replay_detected_and_blocked.png` | Replay attack (green bar) detected and blocked: 1 attack stopped, 4 s to block |
+| `screenshots/02_replay_detected_and_blocked.png` | The dashboard seconds after starting (24 packets, 4 transmitters, no attacks yet). Despite the file name, the replay-blocked view is in `05` |
 | `screenshots/03_mesh_map_and_rule_vs_ai.png` | Attacker blocked on the mesh map; Rule vs AI on real Nov 20 attacks: rule 0%, Isolation Forest 46%, Random Forest 100% caught |
 | `screenshots/04_transmitters_and_activity_explanation.png` | Attacker marked BLOCKED; activity feed with the local LLM's plain-English explanation and "Rule: missed" badge |
-| `screenshots/05_ask_the_watchtower_chatbot.png` | "Ask the watchtower" chatbot answering "Is the network safe right now?" |
+| `screenshots/05_ask_the_watchtower_chatbot.png` | Replay attack (green bars) detected and blocked: 1 attack stopped, 4 s to block; the "Ask the watchtower" chatbot answering "Is the network safe right now?" |
 | `screenshots/06_signal_strength_rssi.png` | Signal strength per radio; each board has a steady level, a new identity shows up at a different level |
 | `screenshots/07_second_attacker_blocked.png` | A second replaying radio caught and blocked |
 | `screenshots/08_about_this_ips_panel.png` | "About this IPS": model, 1 s windows, 2-window confirm, 60 s blocks, attacks it looks for, privacy |

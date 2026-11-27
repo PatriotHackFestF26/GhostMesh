@@ -1,7 +1,9 @@
 # GhostMesh firmware
 
-Owner: Yunus (Comp E). ESP32-S3 Super Mini boards, PlatformIO + Arduino-ESP32 core 3.x.
-One build per board, because each board's secret keys are compiled in.
+Owner: Yunus (Comp E). Nodes A–D are ESP32-S3 Super Minis; the watchtower W and the attacker X are
+ESP32-WROOM-32E dev boards. PlatformIO + Arduino-ESP32 core 3.x.
+One build per board, because each board's secret keys are compiled in. A–D share the node code;
+W and X are separate builds (`[env:W]`, `[env:X]`) that leave it out.
 
 | Board | Build | Runs | Where it lives |
 |---|---|---|---|
@@ -130,28 +132,30 @@ Full list in `PROTOCOL.md` §10. The common ones:
 ## 6. Tests (no hardware)
 
 ```bash
-python firmware/test/node/run_node_tests.py   # node + watchtower integration, 34 checks (gcc + pynacl)
+python firmware/test/node/run_node_tests.py   # node + watchtower integration, 55 checks (gcc + pynacl)
 python firmware/test/run_crypto_tests.py      # Jose's crypto, 131 checks
-gcc -std=c11 -Ifirmware/src/routing firmware/test/test_routing.c firmware/src/routing/routing.c -o tr && ./tr   # Rashad's routing, 63 checks
+gcc -std=c11 -Ifirmware/src/routing firmware/test/test_routing.c firmware/src/routing/routing.c -o tr && ./tr   # Rashad's routing, 94 checks
 ```
 
-The integration test covers: A↔B across epoch changes; nodes syncing from W's signed beacons through
+The integration test covers: A↔B across epoch changes; no frame ever leaving under a factory MAC at first sync; nodes syncing from W's signed beacons through
 relays; A → C through B; W tagging frames with the real node; a BLOCK on C surviving C's pseudonym + MAC
 change; unblock; a BLOCK arriving right after a beacon at a node 2 hops from W.
 
 On Windows these need gcc (MSYS2 ucrt64 or WSL).
 
-## 7. Status (Nov 18)
+## 7. Status (final, Nov 20)
 
 | Piece | State |
 |---|---|
-| Node firmware (routing + crypto, relays, ACKs, ratchet, MAC rotation, NVS state, OLED, `/auto`) | ✅ On hardware: 4 boards on a table, 3 boards untethered |
-| Watchtower (beacons, IPS log, BLOCK/unblock) | ✅ On hardware: nodes sync from W alone; BLOCK enforced |
-| Topology control (RSSI gate, MAC allowlist) | Built, not yet used on hardware |
-| Attacker (X) | Builds (`pio run -e X`); not yet run on hardware. Demo 2 (flood as X → BLOCK) passes on the laptop: `test_node.c` |
-| Route learning (v2) | Not started |
+| Node firmware (routing + crypto, relays, ACKs, ratchet, MAC rotation, NVS state, OLED, `/auto`) | ✅ On hardware: A–D across three rooms, relays untethered. A → C 94% delivered (47/50), reroute after unplugging a relay median 0.97 s, 0 lost |
+| Watchtower (beacons, IPS log, BLOCK/unblock) | ✅ On hardware: nodes sync from W alone; BLOCK enforced; W stayed up through every Nov 20 attack session |
+| Topology control | ✅ RSSI gate at −85 dBm on A and C, minimum TX power, three rooms. The MAC allowlist is built but not used (a security risk, and it conflicts with MAC rotation) |
+| Attacker (X) | ✅ On hardware: six recorded attack sessions on Nov 20 (flood, replay, spoof, routing, mixed), up to 73 frames/s from the laptop |
+| Route learning (v2) | Built in `routing.c`, **off on every board** (`route_learning = 0`): it leaks recipient distance. Used only in the sim (PROTOCOL.md §6) |
+| Crypto benchmark | Encrypt 3.2 ms + trial-decrypt 9.5 ms per message on the S3 (1000 runs) |
 
-Measurements: `docs/results/hardware-bench-2026-11-17.md`.
+Measurements: `docs/results/hardware-bench-2026-11-17.md`, `hardware-smoke-2026-11-18.md`,
+`hardware-measurements-2026-11-20.md`.
 
 ## 8. Known issues
 
@@ -165,5 +169,7 @@ Measurements: `docs/results/hardware-bench-2026-11-17.md`.
 - ~~**Opening a serial port resets the board on Windows**~~ (W loses its clock): `tools/chat_client.py` now
   re-sends `set_time` whenever W reports `clock_not_set` (same as `ips/ingest.py`), so W recovers on its own.
   `/time` still forces a manual re-send.
-- Board D isn't working (to debug).
+- ~~Board D isn't working~~: fixed by Nov 20; D relayed in every Nov 20 session.
+- The node `set_time` command (bench only) is still compiled into the node build. In the demo the clock came only from W,
+  but anyone with USB access to a node could set its clock. Next step: compile it out behind a bench-only flag.
 - Frames that W hears before its clock is set carry local time and `node: "?"`. Drop `t < 1e9` from logs.

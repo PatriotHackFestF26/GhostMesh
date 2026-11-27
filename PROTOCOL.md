@@ -1,38 +1,78 @@
 # GhostMesh Protocol
 
-> **Status:** Draft.
+> **Status:** Final for the Patriot HackFest submission (v1 managed flooding on the boards; v2 route learning in the sim only).
 > Section owners are listed under each heading. Background and rationale: [`docs/decisions.md`](docs/decisions.md).
 
 ## 1. Overview
 
 _Owner: Rashad + Jose_
 
-- What the protocol does, in one paragraph
-- Node roles: `NODE`, `WATCHTOWER`, `ATTACKER`
-- Version covered by this document (v1 flooding, v2 route learning)
+GhostMesh carries short end-to-end encrypted text messages across a multi-hop mesh of ESP32 boards over
+ESP-NOW, with no towers, routers or internet. Every frame is a fixed 240 bytes, the destination is never in
+cleartext (recipients find their messages by trial decryption), and sender pseudonyms and Wi-Fi MACs rotate
+every 60 s epoch. Relays forward by managed flooding (§5). A watchtower keeps the mesh clock with signed TIME
+beacons and, driven by the IPS laptop, broadcasts signed BLOCKs that make the nodes drop an attacker (§9.8).
+
+| Role | Boards | Build |
+|---|---|---|
+| Node | A, B, C, D (ESP32-S3 Super Mini) | `[env:A]`…`[env:D]`: routing + crypto, relays, delivers to its laptop |
+| Watchtower | W (ESP32-WROOM-32E) | `[env:W]`: hears every frame, logs it for the IPS, sends TIME and BLOCK |
+| Attacker | X (ESP32-WROOM-32E) | `[env:X]`: keyless radio passthrough; the attacks are laptop scripts (decision 18) |
+
+This document covers **v1** (managed flooding, deployed on every board) and **v2** (learned-distance TTL
+scoping, §6), which is built but off on the boards and used only in the sim.
 
 ## 2. Terminology
 
 _Owner: Rashad + Jose_
 
-- Originator, transmitter, relay, recipient
-- Pseudonym, epoch
-- Hop, TTL
+| Term | Meaning |
+|---|---|
+| Originator | The node that creates a message (its real ID is only inside the ciphertext) |
+| Transmitter | Whoever just put this copy on the air; `src_pseudo` names the transmitter, not the originator |
+| Relay | A node that rebroadcasts a frame it didn't originate and couldn't decrypt |
+| Recipient | The node whose key decrypts the frame |
+| Epoch | 60 s period: `floor(unix_s / 60) mod 65536` on the mesh clock (§9.2) |
+| Pseudonym | 4-byte per-node, per-epoch ID derived from `pseudo_secret` (§9.3) |
+| Hop / `hop_count` | One transmission; `hop_count` counts them so far (plus hop padding, §9.9) |
+| TTL | Remaining hops; a frame arriving with `ttl == 0` is not relayed |
 
 ## 3. Frame format
 
 _Owner: Rashad + Jose (codec: Yunus)_
 
-- Field table: name, size, cleartext or encrypted, who may change it
-- Inner (encrypted) header layout
-- Byte order and padding to 240 bytes
+Every frame is exactly 240 bytes (ESP-NOW's limit is 250). Multi-byte fields are big-endian.
+
+| Offset | Field | Bytes | Cleartext? | Changed by relays? |
+|---|---|---|---|---|
+| 0 | `ver_type` | 1 | yes | no |
+| 1 | `flags` (bit 0 = SOS) | 1 | yes | no |
+| 2 | `msg_id` (random) | 8 | yes | no |
+| 10 | `ttl` | 1 | yes | yes (−1) |
+| 11 | `hop_count` | 1 | yes | yes (+1) |
+| 12 | `src_pseudo` (transmitter) | 4 | yes | yes (relay's own pseudonym) |
+| 16 | `next_hop` (0 = flood) | 4 | yes | yes |
+| 20 | `epoch` | 2 | yes | no |
+| 22 | `link_tag` | 8 | yes | yes (recomputed last, §9.4) |
+| 30 | `nonce` | 24 | yes | no |
+| 54 | `ciphertext` | 170 | **no** | no |
+| 224 | `aead_tag` | 16 | yes | no |
+
+The inner header and body inside the 170-byte ciphertext are in §9.5. Bodies are zero-padded to fill it, so
+every frame has the same length whatever the message.
 
 ## 4. Frame types
 
 _Owner: Rashad + Jose_
 
-- `ver_type` values: DATA, ACK, HELLO, BLOCK
-- For each type: who sends it, whether it is relayed, whether it is ACKed
+| `ver_type` | Value | Sent by | Relayed? | ACKed? |
+|---|---|---|---|---|
+| DATA | 1 | nodes | yes (flooded) | the inner type decides: DATA is always ACKed; ACKs travel as DATA too, so sniffers can't tell them apart (§9.5) |
+| HELLO | 2 | nodes (optional, off by default) | no | no |
+| CTRL | 3 | watchtower only, Ed25519-signed: TIME beacons and BLOCK / unblock subtypes | only if the signature verifies (§9.8) | no |
+| KEYS | 4 | nodes, about every 10 s: next epoch's ratchet key (§9.6) | yes (flooded like DATA) | no |
+
+ACK and BLOCK are not cleartext types any more: ACK is an inner type, and BLOCK is a CTRL subtype.
 
 ## 5. Forwarding (v1: managed flooding)
 
@@ -156,7 +196,9 @@ Next, the node fills in the rest of the cleartext header (`ttl`, `hop_count`, `s
 
 ### 5.3 Relay timing
 
-**Jitter:** Before rebroadcasting, a relay would wait a random time within the jitter window (where a weaker RSSI would mean a shorter wait, so farther nodes would relay first). _Exact RSSI-to-wait mapping: TBD._
+**Jitter:** Before rebroadcasting, a relay would wait a random time within the jitter window (where a weaker RSSI would mean a shorter wait, so farther nodes would relay first). The wait is `jitter_min + base + random`, where the random part is 50% of the 10–50 ms window (0–20 ms) and
+`base` (0–20 ms) scales linearly with RSSI from −90 dBm (0 ms) to −40 dBm (20 ms), clamped at both ends
+(`jitter_ms()` in `routing.c`).
 
 **Rebroadcast suppression:** While a relay is pending, the node would count copies of the same `msg_id` that it hears from other nodes. The copy that started the timer wouldn't count though. If the count reaches a value of **k**, the node would cancel its relay. Otherwise it rebroadcasts when the timer hits. (This is inspired by [RFC 6206](https://www.rfc-editor.org/rfc/rfc6206))
 
@@ -254,7 +296,7 @@ _Owner: Jose_
 
 > **Status:** decided by Network #2. Items marked ⚑ change the shared frame format or `ver_type` list and
 > need team sign-off. Rationale for every choice: [`security/protocol-design-motivation.md`](security/protocol-design-motivation.md);
-> decision log and open items: [`docs/decisions.md` §4.7](docs/decisions.md).
+> decision log and open items: [`docs/decisions.md`](docs/decisions.md) (Network #2 section).
 > **Byte order:** big-endian for every multi-byte field. **Hash:** keyed BLAKE2b (Monocypher /
 > Python `hashlib.blake2b`), with the output length set by `digest_size`, never by truncation.
 
@@ -412,8 +454,11 @@ Documented, not fixed:
   auto-blocks on spoof-like evidence; the operator confirms and only the (pseudo, MAC) pair is blocked (O9, closed by 12c).
 - No network-key revocation, keys unencrypted in flash, unauthenticated serial ports, and a single jammable
   channel (O14–O17, accepted in 12a). Key fingerprints are checked at boot (O13, closed by 15).
-- Open: in the 4-board setup relay D also holds the watchtower's secrets (O21); HELLO/KEYS cadence reveals how many
-  nodes are active (O22).
+- O21 (relay D doubling as the watchtower and holding its secrets) no longer applies: W is a dedicated board.
+  Open: HELLO/KEYS cadence reveals how many nodes are active (O22).
+- A replay inside the ±1 epoch window is relayed once by a board that never heard the original, because it
+  isn't in that board's `msg_id` caches. Seen on hardware (Nov 20: 6% of 30 s-old and 1% of 90 s-old replayed
+  frames, none of the 240 s-old ones). The recipient's 5 s freshness check still stops delivery (§9.7).
 - KEYS `conf` hashes are unkeyed, so a sniffer can recover the pair-key graph. With all-to-all provisioning it is
   complete and adds only peer counts (O23, accepted in 12d; keyed `conf` is future work).
 - No protection against an attacker who holds a stolen chain or static key and actively forges KEYS frames.
@@ -536,7 +581,7 @@ _Owner: Rashad + Jose_
 | Seen-cache expiry | 60 s | |
 | Relay jitter window | 10–50 ms, 50% random | Planned 10–50 ms. Must be at least 2–3× the airtime of k frames |
 | Suppression threshold k | 2 | From the sim's `k_sweep` (50 nodes, 300 and 1000 kbps, commit `72c8408`): k = 1 loses messages to coverage holes; k = 3 cuts tail latency but costs more transmissions and collisions. See `docs/results/sim-results.md` |
-| Frame airtime | 2.46 ms per 240-byte frame at 1 Mbps (measured) | Estimated ~3 ms per 240-byte frame at 1 Mbps; measure on hardware later |
+| Frame airtime | ≈3.2 ms per 240-byte frame at 1 Mbps | Measured on hardware: 3279 µs (Nov 17), 3151–3199 µs (Nov 18). The sim's 2.46 ms is the bit-time estimate without radio overhead |
 | Route learning (v2) | Off | `route_learning`. Not for deployment: scoping leaks recipient distance (§6). Sim only, to measure the tradeoff |
 | Scope margin | 1 hop | Added to the learned distance (§6.3) |
 | Route expiry | 30 s | Learned distance forgotten if not confirmed (§6.2) |
@@ -583,8 +628,13 @@ _Owner: Rashad_
 
 ## 14. Open questions
 
-- Items still undecided, each with an owner
+Left open at the submission:
+
+- `rt_originate()` so node-made KEYS frames go through routing's seen-caches (interim: `gm_node` drops its own echoes). Owner: Comp E + Network #1.
+- Leak-free scaling: probabilistic forwarding (gossip) instead of TTL scoping (§6.7). Owner: Network #1.
+- Keyed KEYS `conf` hashes (O23) and in-field key exchange. Owner: Network #2.
+- The hardware `extras` attack session (identity cycling, forged CTRL, W outage) was not recorded; it's covered by the synthetic test only. Owner: Network #2 + AI/ML.
 
 ## 15. Decision log
 
-- See [`docs/decisions.md` §4.7](docs/decisions.md) until decisions move here
+- See [`docs/decisions.md`](docs/decisions.md). Network #2's numbered decisions (1–20) and open items (O1–O29) are in its "Network #2 security decisions" section.

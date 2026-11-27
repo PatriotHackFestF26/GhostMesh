@@ -44,7 +44,7 @@ Off-grid meshes like Meshtastic keep working without towers, but their cleartext
    └──────────────┘
 ```
 
-All boards run the same firmware; the role (`NODE`, `WATCHTOWER`, `ATTACKER`) is set by config.
+Nodes A–D share one codebase, built once per board because each board's keys are compiled in (`pio run -e A` … `-e D`). The watchtower (W) and the attacker (X) are separate builds (`[env:W]`, `[env:X]`) that leave the node code out. X holds no keys and never transmits on its own: it's a radio passthrough, and the attacks are laptop scripts in `security/attacks/` that craft every frame ([decision 18](docs/decisions.md)).
 
 | Layer | Tech |
 |---|---|
@@ -87,15 +87,16 @@ GhostMesh/
 
 | Item | Qty |
 |---|---|
-| ESP32-S3 dev boards | 4 minimum, 6 ideal |
-| USB-C **data** cables | One per board |
+| ESP32-S3 Super Mini (nodes A–D, onboard RGB LED, optional SSD1306 OLED) | 4 |
+| ESP32-WROOM-32E dev board (watchtower W, attacker X) | 2 |
+| USB **data** cables (not charge-only) | One per board |
 | Power banks | 2–3 (so relays can sit apart) |
 | Laptops | 2+ (chat client, IPS) |
 
 ### Flash the firmware
 
 ```bash
-python3 security/keygen.py --nodes A,B,C,D,W,X      # once: per-board keys (gitignored)
+python3 security/keygen.py                          # once: keys for A-D, X and watchtower W (gitignored)
 cd firmware
 pio run -e A -t upload --upload-port COM8          # same for B, C, D
 pio run -e W -t upload --upload-port COM13         # watchtower (ESP32-WROOM-32E)
@@ -105,8 +106,8 @@ pio run -e W -t upload --upload-port COM13         # watchtower (ESP32-WROOM-32E
 ### Run the chat client
 
 ```bash
-pip install -r requirements.txt
-python tools/chat_client.py --port /dev/ttyUSB0   # one per board (A and C)
+pip install pyserial
+python tools/chat_client.py --port COM8            # one per board you type on (A and C); /dev/ttyACM0 on Linux
 ```
 
 ### Run the IPS dashboard
@@ -130,11 +131,11 @@ python3 sim/analyze.py scaling  # table + plots in sim/out/figures/
 | Metric | Target | Actual |
 |---|---|---|
 | Delivery rate, A → C via B (50 msgs) | ≥ 95% | **94%** (47/50), Nov 20, A → C relayed by B/D through a wall (RSSI gate −85 dBm on A and C). Counted from ACKs back at A, so a lower bound: just short of the target. [Details](docs/results/hardware-measurements-2026-11-20.md) |
-| Reroute time after relay unplugged | ≤ 10 s | **Median 0.97 s, max 4.28 s**, 0 messages lost, 5 trials (§13 asks for 10). Met. [Details](docs/results/hardware-measurements-2026-11-20.md) |
-| Replay rejection | 100% | **Not tested on hardware yet** (needs X's `replay` session). Laptop tests: duplicate, 10 s stale and 90 s replayed frames all dropped and not relayed (`firmware/test/test_routing.c`) |
+| Reroute time after relay unplugged | ≤ 10 s | **Median 0.97 s, max 4.28 s**, 0 messages lost, 5 trials ([PROTOCOL.md §13](PROTOCOL.md#13-metric-definitions) asks for 10). Met. [Details](docs/results/hardware-measurements-2026-11-20.md) |
+| Replay rejection | 100% | **Laptop tests: 100%** (duplicate, 10 s stale and 90 s replayed frames dropped and not relayed, `firmware/test/test_routing.c`). **Hardware, Nov 20** ([replay session](ips/datasets/2026-11-20_replay_01.jsonl)): no board relayed 240 s-old replays; boards that had missed the original relayed 6% of 30 s-old and 1% of 90 s-old replays once, and the recipient's 5 s freshness check still rejects those ([PROTOCOL.md §9.10](PROTOCOL.md#910-known-limitations)). Drops at the recipient aren't in W's log |
 | Encrypt + decrypt time on ESP32-S3 | < 5 ms | **12.7 ms**: encrypt 3.2 ms + trial-decrypt 9.5 ms (1000 runs on A). Missed. Trial-decrypt is ~3× a frame's 3.2 ms airtime, so CPU limits a board before airtime does, at ~100 frames/s. [Details](docs/results/hardware-measurements-2026-11-20.md) |
-| Detection time per attack (ML) | ≤ 5 s | **Not measured on hardware yet** (needs X). Design: 2 s to decide + up to 3 s for W to send the BLOCK. Laptop run of the demo flood (real node + watchtower code, `test_node.c` Demo 2, fed to `ips/live.py`): BLOCK after ~2 s |
-| IPS recall / FPR (ML vs. rules) | ML ≥ rules | **Met on synthetic attacks:** Random Forest 99% recall / 0.0% FPR vs. rules 37% / 8.9% (Isolation Forest 62% / 0.9%). Real hardware, no attacks: 0 false alarms in 654 windows (Nov 18) and 1,231 (Nov 17). Real attack recall still to come from X. [IPS results](ips/README.md#results) |
+| Detection time per attack (ML) | ≤ 5 s | **Met on hardware:** the IPS acts 1.2–2.0 s after X starts (14 attack runs on Nov 20), plus up to 3 s for W to send the BLOCK. Replay attack in the demo: blocked 4 s after it started. [IPS results](ips/README.md#results) |
+| IPS recall / FPR (ML vs. rules) | ML ≥ rules | **Met on real attacks:** on the held-out Nov 20 session from X (spoof, routing, replay, slow flood), Random Forest 100% recall / 0.0% FPR vs. rules 0% / 6.8% (Isolation Forest 46% / 0.5%). Synthetic test: 99% / 0.0% vs. rules 37% / 8.9%. Real hardware, no attacks: 0 false alarms in 654 windows (Nov 18) and 1,231 (Nov 17). [IPS results](ips/README.md#results) |
 | Sim: transmissions per delivered msg, flooding vs. route learning (50 nodes) | Route learning lower | Lower, but not deployed: 88.9 → 79.1 with random pairs (−11%), 90.7 → 64.9 with 5 conversations (−28%). See [sim results §7](docs/results/sim-results.md) |
 
 ## Screenshots
@@ -151,6 +152,10 @@ python3 sim/analyze.py scaling  # table + plots in sim/out/figures/
 
 ![IPS dashboard: mesh map, rule vs. AI scores, and an explained block](recordings/ips_recording/screenshots/03_mesh_map_and_rule_vs_ai.png)
 
+**Hardware: relay node D, untethered.** An ESP32-S3 Super Mini with its SSD1306 OLED, running on a power bank. The OLED shows its live state: `D node SYNC` (clock synced from W, epoch 36186), its current pseudonym, how many boards it hears and their signal strength, rx/tx/KEYS counters, duplicates dropped, RSSI-gate and allowlist drops, the last message in and out, and the send queue (`q0 ok0 x0`).
+
+![Node D on a breadboard: ESP32-S3 Super Mini with its SSD1306 OLED, on a power bank](docs/images/oled-node-d.jpg)
+
 **Security map: keys, flows and protections.** Which keys each testbed board holds, what crosses each link, and how confidentiality, integrity and availability are kept. The interactive version, with a second view that marks the weak points, is [docs/diagrams/security-map.html](docs/diagrams/security-map.html).
 
 ![Security map: keys, flows and protections on the testbed](docs/results/screenshots/security_map_keys_and_protections.png)
@@ -163,13 +168,15 @@ python3 sim/analyze.py scaling  # table + plots in sim/out/figures/
 
 ![Replay clip: B drops a 4-minute-old replayed frame](docs/results/screenshots/replay_dropped_at_first_hop.png)
 
-_Add the rest of the wanted screenshots here._
+More dashboard screenshots (normal traffic, RSSI per radio, a second attacker blocked, the "About this IPS" panel) are in [recordings/ips_recording/](recordings/ips_recording/README.md).
 
 ## Known limitations
 
 - **Range is tabletop-scale.** ESP-NOW reaches many meters, so on one table every board hears every other one, even at minimum TX power. For the demo, multi-hop is forced with three rooms (A, then relays B and D, then C) plus an RSSI gate at −85 dBm on A and C, so A and C really can't hear each other; MAC rotation stays on the whole time. We decided against a MAC allowlist since it would be a security risk.
 - **Route learning isn't deployed.** The mesh uses managed flooding. We built a route-learning mode that limits each flood to how far away the recipient is, but any scoped TTL tells a sniffer roughly how far the recipient is, so we kept it off and only use it in the sim to measure what it would save (see [PROTOCOL.md §6](PROTOCOL.md)).
-- **MAC-rotating attackers** can try to dodge a block. Per-neighbor rate limits and the link-tag requirement limit this to insiders.
+- **MAC-rotating attackers** can try to dodge a block. A per-transmitter cache-insertion limit and the link-tag requirement limit this to insiders.
+- **Crypto is the bottleneck, not airtime.** Encrypt + trial-decrypt takes 12.7 ms per message on the S3 (target was < 5 ms), so a board runs out of CPU at roughly 100 frames/s. Fine at demo traffic.
+- **Delivery was 94%, just under the 95% target**, counted from ACKs (a lower bound).
 - Keys are pre-provisioned for the demo; there's no in-field key exchange yet.
 - Text only, no formal security proofs.
 

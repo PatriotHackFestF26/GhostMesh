@@ -2,7 +2,7 @@
 
 Owner: Jose Perez (Network #2). Spec: [`PROTOCOL.md` §9](../PROTOCOL.md). Decisions and open items:
 [`decisions.md`](../docs/decisions.md). Rationale: [`protocol-design-motivation.md`](protocol-design-motivation.md).
-Decision numbers (1–16) and open items (O1–O29) refer to §4.7. Diagrams: [`docs/diagrams/`](../docs/diagrams/).
+Decision numbers (1–16) and open items (O1–O29) refer to the Network #2 sections of [`docs/decisions.md`](../docs/decisions.md). Diagrams: [`docs/diagrams/`](../docs/diagrams/).
 
 ## 1. What we protect (assets)
 
