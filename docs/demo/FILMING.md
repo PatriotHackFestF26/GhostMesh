@@ -16,6 +16,11 @@ touched). Neither has run on the boards yet: do one dry run of each before the r
 All commands are PowerShell from the repo root. `COMa`, `COMw`, `COMx` = the ports of A, W and X
 (`pio device list`).
 
+> **Update (Nov 20):** a metal shield on one table doesn't separate A and C (−70 → −73 dBm, see
+> `docs/results/hardware-measurements-2026-11-20.md`). The filmed layout is three rooms: A | B, D | C,
+> with `{"cmd":"rssi_gate","dbm":-85}` on **A and C only** (saved in flash). Check before each take:
+> with B and D unplugged, A → C must fail; with only D, it must still get through (✓✓).
+
 ## 1. Flash (once)
 
 One board plugged in at a time, always name the port (auto-detect once put A's keys on D).

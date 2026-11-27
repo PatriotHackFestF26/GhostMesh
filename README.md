@@ -137,6 +137,10 @@ python tools/chat_client.py --port /dev/ttyUSB0   # TBD
 
 ![IPS dashboard: mesh map, rule vs. AI scores, and an explained block](recordings/ips_recording/screenshots/03_mesh_map_and_rule_vs_ai.png)
 
+**Hardware: relay node D, untethered.** An ESP32-S3 Super Mini with its SSD1306 OLED, running on a power bank. The OLED shows its live state: `D node SYNC` (clock synced from W, epoch 36186), its current pseudonym, how many boards it hears and their signal strength, rx/tx/KEYS counters, duplicates dropped, RSSI-gate and allowlist drops, the last message in and out, and the send queue (`q0 ok0 x0`).
+
+![Node D on a breadboard: ESP32-S3 Super Mini with its SSD1306 OLED, on a power bank](docs/images/oled-node-d.jpg)
+
 _Add the rest of the wanted screenshots here._
 
 ## Known limitations
