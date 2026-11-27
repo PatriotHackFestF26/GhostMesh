@@ -33,14 +33,14 @@ Off-grid meshes like Meshtastic keep working without towers, but their cleartext
    │  A  │────│  B  │─────│  C  │       ← mesh nodes (ESP32-S3, ESP-NOW)
    └──┬──┘    └─────┘     └──┬──┘
       │       ┌─────┐        │
-      └───────│  D  │────────┘           ← backup relay (reroute path)
+      └───────│  D  │────────┘           ← relay (B and D both relay every message)
               └─────┘
    ┌──────────────┐  serial   ┌─────────────────────────────┐
    │  Watchtower  │──────────▶│ Laptop: IPS (features → ML) │
    │ (listens all)│◀──────────│ → signed BLOCK broadcast    │
    └──────────────┘           └─────────────────────────────┘
    ┌──────────────┐
-   │   Attacker   │  ← red-team node: flood / replay / spoof / routing abuse
+   │   Attacker   │  ← red-team board (X); attacks run from a laptop: flood / replay / spoof / routing abuse
    └──────────────┘
 ```
 
@@ -61,18 +61,22 @@ Full protocol spec (frame format, forwarding rules, serial schema): **[PROTOCOL.
 ## Repository layout
 
 ```
-ghostmesh/
+GhostMesh/
 ├── README.md
-├── PROTOCOL.md
-├── firmware/            # Node firmware: radio, frame codec, routing, crypto, roles
-│   ├── src/
-│   └── config/          # Per-board role and keys
-├── sim/                 # Network simulator, experiments, plots
-├── security/            # Keygen, pcap converter, Wireshark dissector, attacks, threat model
-├── ips/                 # Ingest, features, models, dashboard, datasets
-├── tools/
-│   └── chat_client.py   # Laptop chat over serial
-└── docs/                # Diagrams, results, slides, video link
+├── PROTOCOL.md            # Protocol spec: frame format, forwarding, reliability, security
+├── LICENSE
+├── firmware/              # Board firmware (PlatformIO, one build per board: A–D, W, X)
+│   ├── src/               # Node, watchtower and attacker code: radio, routing, crypto
+│   ├── lib/monocypher/    # Crypto library (unmodified upstream)
+│   ├── test/              # Laptop tests: routing, crypto, ratchet, node
+│   └── config/            # roster.json (public keys and IDs); per-board keys go in keys/ (gitignored)
+├── sim/                   # Network simulator, experiments, plots, Manim video scripts
+├── security/              # Keygen, pcap converter, Wireshark dissector, attacks, threat model
+├── ips/                   # Ingest, features, models, dashboard, datasets
+├── tools/                 # Chat client, hop viewer, recording and RSSI tools
+├── recordings/            # IPS demo video and dashboard screenshots
+├── docs/                  # Decision log, diagrams, filming notes, results, screenshots, videos
+└── .claude/               # Claude Code settings and hook
 ```
 
 ## Getting started
