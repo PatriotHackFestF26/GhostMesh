@@ -71,7 +71,7 @@ class PacketTracker:
       rssi_dev        dB between this packet's signal and that identity's usual level (median of
                       its last RSSI_HISTORY packets). Boards don't move, so honest values stay small.
     Hop/TTL memory (routing abuse: a relay forging its hop count to look like a shortcut,
-    Jose's notes-for-hannan.md section 3):
+    attack specs in security/protocol-design-motivation.md §20):
       hop_down        True if this copy claims FEWER hops than a copy of the same msg_id already
                       heard. Honest relays only ever add hops (0 of 1,538 frames on the real boards).
       ttl_hop_bad     True if a DATA/KEYS frame's ttl + hop isn't the network's usual sum. Relays

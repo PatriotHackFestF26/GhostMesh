@@ -1,6 +1,6 @@
 """Fake watchtower logs that behave like the real mesh (until Rashad's sim / real captures arrive).
 
-What it models (numbers from PROTOCOL.md and Jose's security/notes-for-hannan.md):
+What it models (numbers from PROTOCOL.md and security/protocol-design-motivation.md):
   * Topology A-B, B-C, A-D, D-C, plus attacker X sitting near A and B. The watchtower W hears
     every transmission.
   * Managed flooding: each node relays a new message once, after a 10-50 ms jitter, with

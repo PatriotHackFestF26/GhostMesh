@@ -75,8 +75,7 @@ GhostMesh/
 ├── ips/                   # Ingest, features, models, dashboard, datasets
 ├── tools/                 # Chat client, hop viewer, recording and RSSI tools
 ├── recordings/            # IPS demo video and dashboard screenshots
-├── docs/                  # Decision log, diagrams, filming notes, results, screenshots, videos
-└── .claude/               # Claude Code settings and hook
+└── docs/                  # Decision log, diagrams, filming notes, results, screenshots, videos
 ```
 
 ## Getting started

@@ -45,3 +45,6 @@ ips/*.jsonl
 *.swp
 .DS_Store
 Thumbs.db
+
+# Local Claude Code settings
+.claude/

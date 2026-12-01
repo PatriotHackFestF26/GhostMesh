@@ -73,7 +73,7 @@ void     gm_watch_init(gm_watch_t *w, const gm_watch_keys_t *keys, const gm_hw_t
 void     gm_watch_set_time(gm_watch_t *w, uint64_t unix_ms);
 uint64_t gm_watch_now(gm_watch_t *w);                    /* unix ms, 0 if clock not set */
 void     gm_watch_poll(gm_watch_t *w);                   /* beacons + epoch rollover; call often */
-/* Radio metadata for the optional log fields (notes-for-hannan.md §2.1). The S3 has no noise_floor. */
+/* Radio metadata for the optional log fields (PROTOCOL.md §11, ips/schema.py). The S3 has no noise_floor. */
 typedef struct { uint32_t rx_us; uint8_t rate, sig_mode, mcs; } gm_watch_meta_t;
 
 /* meta may be NULL (laptop test). */
